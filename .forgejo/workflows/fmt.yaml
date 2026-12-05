@@ -14,7 +14,7 @@ on:
 
 jobs:
   check:
-    name: Check tofu fmt
+    name: Check OpenTofu configuration
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,10 +27,10 @@ jobs:
           cache: true
 
       - name: OpenTofu format
-        run: tofu fmt -diff -check
+        run: tofu fmt -recursive -diff -check
 
       - name: OpenTofu init
-        run: tofu init
+        run: tofu init -backend=false -input=false
 
       - name: OpenTofu validate
         run: tofu validate -no-color

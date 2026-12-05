@@ -1,11 +1,8 @@
 output "containers" {
-  description = "Container data"
-  value = {
-    for name, inst in module.incus_instances :
-    name => inst.container
-  }
+  description = "Container name and its IP address."
+  value       = module.instance.containers
 }
 
 output "reminder" {
-  value = "Container is up! Please wait ~30 seconds for the setup script to finish before SSHing."
+  value = "SSH: ssh ${var.username}@<ip-from-containers-output>"
 }
