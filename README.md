@@ -1,55 +1,47 @@
-# OpenTofu Module: Incus Containers
+# OpenTofu: Incus Containers
 
-`tofucus` – OpenTofu module for managing Incus containers.
+OpenTofu configuration for deploying [Incus](https://linuxcontainers.org/incus/) containers with
+DHCP or static IPv4, CPU/memory limits, cloud-init provisioning, optional nested virtualization, and
+optional host bind mounts.
 
-An OpenTofu configuration that deploys [Incus](https://linuxcontainers.org/incus/) containers with
-**DHCP or static IPv4 addresses, resource limits, cloud-init provisioning, and optional bind mounts
-(host directories)**.
-
-This module uses the OpenTofu provider from
-[lxc/incus](https://search.opentofu.org/provider/lxc/incus/latest). We can view the provider's
-resources and data sources in its
-[documentation](https://search.opentofu.org/provider/lxc/incus/latest).
+Built on the [`lxc/incus`](https://search.opentofu.org/provider/lxc/incus/latest) provider.
 
 > [!WARNING]
 >
-> - Only works with Incus images that include cloud-init (usually images with `/cloud` in the name).
-> - This module supports **containers only** (not Incus virtual machines).
+> - Cloud images only (image name must end with `/cloud`).
+> - Containers only - no Incus virtual machines.
+> - A storage pool and network bridge must already exist on the host.
 
-<!-- TABLE OF CONTENTS -->
+<!-- TOC-->
 
-## Table Of Contents
+## Table of Contents
 
 <details>
   <summary>Click to expand</summary>
 
 <!-- toc -->
 
-- [Description](#description)
-- [Supported Platforms (container images)](#supported-platforms-container-images)
+- [Supported Container Images](#supported-container-images)
 - [Requirements](#requirements)
   - [OpenTofu](#opentofu)
   - [Incus](#incus)
-- [Project Structure](#project-structure)
+- [Directory Structure](#directory-structure)
+- [Modules](#modules)
 - [Variables](#variables)
-  - [Container Configuration](#container-configuration)
-  - [Networking Configuration](#networking-configuration)
-    - [1. Incus-managed bridge with DHCP](#1-incus-managed-bridge-with-dhcp)
-    - [2. Unmanaged Linux bridge with DHCP](#2-unmanaged-linux-bridge-with-dhcp)
-    - [3. Unmanaged Linux bridge with a static IP](#3-unmanaged-linux-bridge-with-a-static-ip)
-  - [Bind Mounts](#bind-mounts)
-  - [Example `terraform.tfvars`](#example-terraformtfvars)
-  - [Running Docker Inside an Incus Container](#running-docker-inside-an-incus-container)
-- [Usage](#usage)
-  - [Adding or Removing Containers](#adding-or-removing-containers)
-  - [Attaching Shared Directories to Containers](#attaching-shared-directories-to-containers)
-  - [Quick Start](#quick-start)
-  - [Outputs](#outputs)
+- [Container Configuration](#container-configuration)
 - [How It Works](#how-it-works)
+- [Networking Configuration](#networking-configuration)
+- [Bind Mounts](#bind-mounts)
+- [Running Docker Inside an Incus Container](#running-docker-inside-an-incus-container)
+- [Example `tfvars` File](#example-tfvars-file)
+- [Usage](#usage)
+- [Outputs](#outputs)
 - [Troubleshooting](#troubleshooting)
-  - [Container Created but Cannot SSH](#container-created-but-cannot-ssh)
-  - [Container Does Not Get an IP Address](#container-does-not-get-an-ip-address)
-  - [Bind Mount Permission Denied](#bind-mount-permission-denied)
+  - [Cannot SSH into container](#cannot-ssh-into-container)
+  - [Container has no IP](#container-has-no-ip)
+  - [Bind mount permission denied](#bind-mount-permission-denied)
+  - [`tofu apply` fails with `Storage pool not found`](#tofu-apply-fails-with-storage-pool-not-found)
+  - [`tofu apply` hangs at `wait_for cloud-init`](#tofu-apply-hangs-at-wait_for-cloud-init)
 - [TODO](#todo)
 - [License](#license)
 
@@ -57,30 +49,9 @@ resources and data sources in its
 
 </details>
 
-<!-- DESCRIPTION -->
-
-## Description
-
-This OpenTofu configuration will:
-
-- Create multiple containers using a simple map variable.
-- Support **DHCP and static IPv4 addresses**.
-- Support both **Incus-managed bridges** (e.g. `incusbr0`) and **unmanaged Linux bridges** (e.g.
-  `br0`).
-- Set **CPU and memory** limits per container.
-- Optionally bind mount host directories into containers.
-- Optionally add extra configurations from
-  [Incus instance options](https://linuxcontainers.org/incus/docs/main/reference/instance_options/).
-- Automatically:
-  - Create a non-root user with passwordless sudo.
-  - Add an SSH public key.
-  - Install common packages (`curl`, `git`, `openssh-server`, `python3`).
-  - Enable and start SSH.
-  - Support Debian/Ubuntu, Red Hat/Fedora, and Arch Linux images that include cloud-init.
-
 <!-- SUPPORTED PLATFORMS -->
 
-## Supported Platforms (container images)
+## Supported Container Images
 
 - Debian/Ubuntu
 - Red Hat/Fedora family
@@ -105,8 +76,8 @@ incus image list images:
 ### Incus
 
 - Incus installed and initialised (`incus admin init`).
-- A network bridge, such as `incusbr0` or an existing Linux bridge such as `br0`.
-- A storage pool (default: `default`).
+- Incus managed network bridge (e.g. `incusbr0`) or an existing Linux bridge (e.g. `br0` unmanaged).
+- Existing Incus storage pool (the default pool is usually named `default`).
 - User must have permission to access the Incus socket (usually a member of the `incus-admin`
   group).
 - Incus cloud images available (example: `debian/12/cloud`).
@@ -118,692 +89,391 @@ incus network list
 incus storage list
 ```
 
-<!-- PROJECT STRUCTURE -->
+<!-- DIRECTORY STRUCTURE -->
 
-## Project Structure
+## Directory Structure
+
+<details>
+  <summary>Click to expand</summary>
 
 ```shell
 .
+├── docs
+│   ├── network-configuration.md
+│   └── provider-remote-connection.md
+├── LICENSE
 ├── main.tf
 ├── modules
-│   └── instances
+│   ├── instance
+│   │   ├── main.tf
+│   │   ├── outputs.tf
+│   │   ├── README.md
+│   │   ├── templates
+│   │   │   ├── nesting.sh
+│   │   │   └── network-config-cloudinit.yaml.tftpl
+│   │   ├── variables.tf
+│   │   └── versions.tf
+│   └── profiles
+│       ├── base.tf
 │       ├── main.tf
+│       ├── nesting.tf
+│       ├── network.tf
 │       ├── outputs.tf
-│       ├── template
-│       │   ├── cloud-init.yaml.tftpl
-│       │   └── network-config.yaml.tftpl
+│       ├── provision.tf
+│       ├── README.md
+│       ├── templates
+│       │   ├── provision-cloudinit.yaml.tftpl
+│       │   └── provision.sh
 │       ├── variables.tf
 │       └── versions.tf
 ├── outputs.tf
 ├── provider.tf
-├── terraform.tfvars
+├── README.md
 ├── terraform.tfvars.example
 ├── variables.tf
 └── versions.tf
 ```
 
+</details>
+
+<!-- MODULES -->
+
+## Modules
+
+This project uses two local Opentofu modules:
+
+| Module     | Description                              | Documentation                          |
+| :--------- | :--------------------------------------- | :------------------------------------- |
+| `instance` | Creates and configures Incus containers. | [README](./modules/instance/README.md) |
+| `profiles` | Creates reusable Incus profiles.         | [README](./modules/profiles/README.md) |
+
 <!-- VARIABLES -->
 
 ## Variables
 
-Variables are defined in `variables.tf` and can be overridden in `terraform.tfvars`.
+| Variable             | Type         | Required | Description                                                                                                              |
+| :------------------- | :----------- | :------: | :----------------------------------------------------------------------------------------------------------------------- |
+| namespace            | string       |   Yes    | Prefix for all resources (e.g. `test` -> `test-c1`, `test-base-config`). Lowercase letters, digits, hyphens; 2-31 chars. |
+| incus_instances      | map(object)  |   Yes    | Container definitions. See [Container Configuration](#container-configuration).                                          |
+| incus_image          | string       |   Yes    | Cloud image name, must end with `/cloud` (e.g. `debian/13/cloud`).                                                       |
+| incus_storage_pool   | string       |    No    | Storage pool for root disks. Must already exist (`incus storage list`). Default `default`.                               |
+| incus_network        | string       |    No    | Bridge name. Default `incusbr0`.                                                                                         |
+| incus_network_type   | string       |    No    | `managed` or `bridged`. Default `managed`.                                                                               |
+| incus_gateway        | string       | Depends  | IPv4 gateway. Required when `incus_network_type = "bridged"` **and** any instance has a static `ip`.                     |
+| incus_nameservers    | list(string) |    No    | DNS servers. Default `["1.1.1.1", "1.0.0.1"]`.                                                                           |
+| ssh_public_key       | string       |   Yes    | SSH public key injected into the non-root user. Sensitive.                                                               |
+| username             | string       |    No    | Non-root sudo user. Default `incus`.                                                                                     |
+| timezone             | string       |    No    | Container timezone. Default `UTC`.                                                                                       |
+| incus_remote_name    | string       |    No    | Incus remote name. Default `local`.                                                                                      |
+| incus_remote_address | string       |    No    | Incus remote address. Default `unix://`.                                                                                 |
+| incus_remote_token   | string       |    No    | Trust token (HTTPS remotes only). Sensitive.                                                                             |
 
-| Variable             | Type               | Required | Description                                                                    |
-| -------------------- | ------------------ | :------: | ------------------------------------------------------------------------------ |
-| `incus_instances`    | `map(object(...))` |   Yes    | Container definitions, including IP, CPU, memory, and optional settings.       |
-| `incus_image`        | `string`           |   Yes    | Incus image name (e.g. `debian/12/cloud`).                                     |
-| `incus_storage_pool` | `string`           |   Yes    | Incus storage pool name (e.g. `default`).                                      |
-| `incus_network`      | `string`           |   Yes    | Network or bridge name (e.g. `incusbr0` or `br0`).                             |
-| `incus_nic_type`     | `string`           |    No    | Network interface type. Defaults to `bridged`.                                 |
-| `incus_dhcp_enabled` | `bool`             |    No    | Whether containers obtain their IP addresses through DHCP. Defaults to `true`. |
-| `incus_gateway`      | `string`           | Depends  | IPv4 gateway used for static network configuration.                            |
-| `incus_dns_servers`  | `list(string)`     |    No    | DNS servers used for static network configuration.                             |
-| `ssh_public_key`     | `string`           |   Yes    | Content of our SSH public key.                                                 |
-| `username`           | `string`           |    No    | Non-root username inside containers (default: `incus`).                        |
-| `timezone`           | `string`           |    No    | Container timezone (default: `UTC`).                                           |
+<!-- CONTAINER CONFIGURATIONS -->
 
-### Container Configuration
+## Container Configuration
 
-The `incus_instances` variable uses a map of objects.
+`incus_instances` is a map. Each map entry will becomes one container named `<namespace>-<name>`.
 
 ```hcl
 incus_instances = {
   "<name>" = {
-    ip      = optional(string, null)
-    cpu     = number
-    memory  = string
+    # Required
+    cpu    = number
+    memory = string   # "512MiB" or "2GiB"
 
     # Optional
-    nesting = bool
+    ip      = optional(string, null)   # null = DHCP; string = static IP
+    subnet  = optional(number, 24)     # /16, /24, etc. Only used with static IP
+    nesting = optional(bool, false)
 
-    bind_mounts = [
-      {
-        host_path  = string
-        mount_path = string
-        readonly   = bool
-        shift      = bool
-      }
-    ]
+    bind_mounts = optional(list(object({
+      host_path  = string
+      mount_path = string
+      readonly   = optional(bool, false)
+      shift      = optional(bool, true)
+    })), [])
 
-    extra_config = map(string)
+    extra_config = optional(map(string), {})
   }
 }
 ```
 
-Required container configuration:
-
-- `ip` - Static IPv4 address for the container. Use `null` when we want to used DHCP.
-- `cpu` - Number of CPU cores allocated to the container (e.g. `2`).
-- `memory` - Memory limit with unit (e.g. `2GiB` or `512MiB`).
-
-Optional container configuration:
-
-- `nesting` - Enable nested virtualization inside the container (default: `false`).
-- `bind_mounts` - List of host directories to mount inside the container (default: `[]`).
-- `extra_config` - Additional Incus instance configurations from
-  [Incus instance options](https://linuxcontainers.org/incus/docs/main/reference/instance_options/)
-  (default: `{}`).
-
-The `ip` field is optional and defaults to `null`. We can either set it to `null` or leave it out
-when using DHCP without a static reservation.
-
-For example:
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = "10.150.19.50"
-    cpu    = 2
-    memory = "2GiB"
-  }
-
-  "worker" = {
-    ip     = null
-    cpu    = 1
-    memory = "1GiB"
-  }
-}
-```
-
-> [!NOTE]
->
-> The `memory` field only accepts values in `MiB` or `GiB` (e.g. `512MiB`, `2GiB`). Other units such
-> as `MB`, `GB`, or `KiB` are not allowed by this module.
-
-### Networking Configuration
-
-This module supports both Incus-managed bridges and unmanaged Linux bridges.
-
-The networking behavior depends on our bridge and DHCP settings.
-
-| Network type                           | DHCP enabled | IP value  | Result                                             |
-| -------------------------------------- | ------------ | --------- | -------------------------------------------------- |
-| Incus-managed bridge (e.g. `incusbr0`) | `true`       | `null`    | Incus DHCP assigns an IP address.                  |
-| Incus-managed bridge (e.g. `incusbr0`) | `true`       | Static IP | Incus uses the IP as a DHCP reservation.           |
-| Unmanaged Linux bridge (e.g. `br0`)    | `true`       | `null`    | External DHCP server/router assigns an IP address. |
-| Unmanaged Linux bridge (e.g. `br0`)    | `false`      | Static IP | Cloud-init configures the static IP address.       |
-
-#### 1. Incus-managed bridge with DHCP
-
-For an Incus-managed bridge such as `incusbr0`, Incus provides DHCP.
-
-Set:
-
-```hcl
-incus_network      = "incusbr0"
-incus_dhcp_enabled = true
-incus_gateway      = null
-```
-
-Example container configuration:
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = null
-    cpu    = 2
-    memory = "2GiB"
-  }
-}
-```
-
-Incus DHCP assigns an IP address to the container.
-
-We can also provide an IP address if we want Incus to reserve that address for the container:
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = "10.150.19.50"
-    cpu    = 2
-    memory = "2GiB"
-  }
-}
-```
-
-In this case, Incus DHCP assigns the reserved IP address to the container.
-
-#### 2. Unmanaged Linux bridge with DHCP
-
-We can also use an existing Linux bridge, such as `br0`, connected to our physical network.
-
-Set:
-
-```hcl
-incus_network      = "br0"
-incus_dhcp_enabled = true
-incus_gateway      = null
-```
-
-Example container configuration:
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = null
-    cpu    = 2
-    memory = "2GiB"
-  }
-}
-```
-
-The external DHCP server (usually our router) assigns an IP address to the container.
-
-Because `br0` is an unmanaged bridge, Incus does not manage DHCP reservations for it. Leave
-`ip = null` when using DHCP this way.
-
-#### 3. Unmanaged Linux bridge with a static IP
-
-We can configure a static IP address when using an unmanaged Linux bridge.
-
-Set:
-
-```hcl
-incus_network      = "br0"
-incus_dhcp_enabled = false
-incus_gateway      = "192.168.0.1"
-incus_dns_servers  = ["1.1.1.1", "8.8.8.8"]
-```
-
-Example container configuration:
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = "192.168.0.150"
-    cpu    = 2
-    memory = "2GiB"
-  }
-
-  "db" = {
-    ip     = "192.168.0.151"
-    cpu    = 1
-    memory = "1GiB"
-  }
-}
-```
-
-Cloud-init configures the static IP address, gateway, and DNS servers inside each container.
-
-> [!IMPORTANT]
->
-> - Make sure static IP addresses belong to the correct subnet.
-> - Make sure the addresses are not already in use.
-> - Avoid assigning addresses inside our router's DHCP range unless we already reserved them.
-> - When using static IP configuration, provide a valid gateway.
-> - When using DHCP, the gateway and DNS information are normally provided by the DHCP server.
-
-### Bind Mounts
-
-Optionally mount host directories into containers.
-
-See the
-[Incus bind mount documentation](https://linuxcontainers.org/incus/docs/main/faq/#can-i-bind-mount-my-home-directory-in-a-container).
-
-Available options:
-
-- `host_path` - Existing directory on the host (use an absolute path, e.g. `/home/user/data`).
-- `mount_path` - Destination path inside the container (e.g. `/media`).
-- `readonly` - Set to `true` for read-only access (default: `false`).
-- `shift` - Enable idmapped mounts to help fix permission issues (default: `false`).
-
-> [!NOTE]
->
-> The `host_path` must already exist on the host system. OpenTofu/Incus will not create the
-> directory automatically.
-
-<!-- -->
-
-> [!WARNING]
->
-> Bind mounts expose host directories directly to containers:
->
-> - Deleting files inside the container will also delete them on the host.
-> - Incorrect permissions may break applications.
-> - Use `shift = true` when needed to avoid permission issues.
-> - Always double-check paths before running `tofu apply`.
-
-### Example `terraform.tfvars`
-
-```hcl
-# Container definitions.
-#
-# ip       - Static IPv4 address, or null when using DHCP without a reservation.
-# cpu      - Number of CPU cores allocated to the container.
-# memory   - Memory limit with unit (MiB or GiB).
-# nesting  - Optional. Enable nested virtualization inside the container.
-# bind_mounts - Optional. List of host directories to bind mount.
-# extra_config - Optional. Additional Incus instance configuration.
-
-incus_instances = {
-  "media" = {
-    ip      = "10.150.19.50"
-    cpu     = 2
-    memory  = "2GiB"
-    nesting = true
-
-    bind_mounts = [
-      {
-        host_path  = "/mnt/media"
-        mount_path = "/media"
-        readonly   = false
-        shift      = true
-      }
-    ]
-  }
-
-  "db" = {
-    ip     = "10.150.19.51"
-    cpu    = 1
-    memory = "1GiB"
-
-    extra_config = {
-      "boot.autostart.priority" = "100"
-    }
-  }
-
-  # DHCP without a static reservation.
-  "worker" = {
-    ip     = null
-    cpu    = 1
-    memory = "1GiB"
-  }
-}
-
-# Incus configuration.
-incus_image        = "debian/12/cloud"
-incus_network      = "incusbr0"
-incus_storage_pool = "default"
-incus_nic_type     = "bridged"
-
-# Networking configuration.
-incus_dhcp_enabled = true
-incus_gateway      = null
-incus_dns_servers  = ["1.1.1.1", "8.8.8.8"]
-
-# User configuration.
-ssh_public_key = "ssh-ed25519 AAAAC3... user@host"
-username       = "incus"
-timezone       = "Asia/Kuala_Lumpur"
-```
-
-### Running Docker Inside an Incus Container
-
-> [!NOTE]
->
-> If we want to run Docker containers inside an Incus container, enable nesting with
-> `nesting = true`.
->
-> We may also need to configure Docker to use the `fuse-overlayfs` storage driver. This setup has
-> not yet been tested with `btrfs` or `zfs`.
-
-Inside the container, create or edit `/etc/docker/daemon.json` after installing Docker:
-
-```shell
-sudo vi /etc/docker/daemon.json
-```
-
-Insert the following JSON:
-
-```json
-{
-  "storage-driver": "fuse-overlayfs"
-}
-```
-
-Then restart Docker:
-
-```shell
-sudo systemctl restart docker
-```
-
-This can help avoid the `invalid argument` error with the default overlayfs storage driver on an
-already-nested filesystem.
-
-<!-- USAGE -->
-
-## Usage
-
-- Clone the project.
-
-  Copy the [terraform.tfvars.example](terraform.tfvars.example) variables into `terraform.tfvars`,
-  then update our SSH key and desired containers.
-
-  ```shell
-  cd tofucus
-  cp terraform.tfvars.example terraform.tfvars
-  ```
-
-- Initialize OpenTofu.
-
-  ```shell
-  tofu init
-  ```
-
-- Review the plan.
-
-  ```shell
-  tofu plan
-  ```
-
-- Apply the configuration.
-
-  ```shell
-  tofu apply -auto-approve
-  ```
-
-  Or provide our SSH public key directly:
-
-  ```shell
-  tofu apply -var="ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)" -auto-approve
-  ```
-
-- Wait for cloud-init to finish (approximately 30 seconds).
-
-- SSH into a container.
-
-  ```shell
-  ssh incus@10.150.19.50
-  ```
-
-- Destroy everything.
-
-  ```shell
-  tofu destroy -auto-approve
-  ```
-
-### Adding or Removing Containers
-
-To add a container, append a new entry to the `incus_instances` map in `terraform.tfvars`.
-
-To remove a container, delete its entry from the map.
-
-```hcl
-incus_instances = {
-  "web" = {
-    ip     = "10.150.19.50"
-    cpu    = 2
-    memory = "2GiB"
-  }
-
-  # Removed container:
-  # "db" = {
-  #   ip     = "10.150.19.51"
-  #   cpu    = 1
-  #   memory = "1GiB"
-  # }
-
-  # Added container:
-  "cache" = {
-    ip     = "10.150.19.52"
-    cpu    = 1
-    memory = "1GiB"
-  }
-}
-```
-
-### Attaching Shared Directories to Containers
-
-Common use cases:
-
-- Share media between containers (e.g. Jellyfin and Sonarr).
-  - Mount the same host directory (e.g. `/mnt/media`) into multiple containers.
-- Persist important data.
-  - Store configurations and repositories on the host using bind mounts.
-
-Example:
-
-```hcl
-incus_instances = {
-  "jellyfin" = {
-    ip      = "10.150.19.50"
-    cpu     = 2
-    memory  = "2GiB"
-    nesting = true
-
-    bind_mounts = [
-      {
-        host_path  = "/mnt/media"
-        mount_path = "/media"
-        shift      = true
-      }
-    ]
-
-    extra_config = {
-      "boot.autostart.priority" = "100"
-    }
-  }
-
-  "sonarr" = {
-    ip      = "10.150.19.51"
-    cpu     = 1
-    memory  = "1GiB"
-    nesting = true
-
-    bind_mounts = [
-      {
-        host_path  = "/mnt/media"
-        mount_path = "/media"
-        shift      = true
-      }
-    ]
-  }
-}
-```
-
-Then run `tofu plan` to review the changes, followed by `tofu apply`.
-
-> [!NOTE]
->
-> Removing a container will destroy its filesystem. Any data stored inside the container will be
-> lost.
->
-> Bind mount directories remain on the host system. OpenTofu/Incus will not destroy the host
-> directories when the containers are destroyed.
-
-<!-- QUICK START -->
-
-### Quick Start
-
-```shell
-git clone <repo>
-cd tofucus
-cp terraform.tfvars.example terraform.tfvars
-tofu init
-tofu apply -var="ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)" -auto-approve
-```
-
-<!-- OUTPUTS -->
-
-### Outputs
-
-Example output after applying the configuration:
-
-```hcl
-containers = {
-  "web" = {
-    "ip"   = "10.150.19.50"
-    "name" = "web"
-  }
-
-  "db" = {
-    "ip"   = "10.150.19.51"
-    "name" = "db"
-  }
-
-  "worker" = {
-    "ip"   = null
-    "name" = "worker"
-  }
-}
-
-reminder = "Container is up! Please wait ~30 seconds for the setup script to finish before SSHing."
-```
-
-**Note:** The output shows the IP address configured in `terraform.tfvars`. When `ip = null`, the
-output will also be `null`, even if the container receives an IP address from DHCP.
-
-To see the actual IP address assigned to a container, use:
-
-```shell
-incus list
-```
-
-SSH into a container using its actual IP address:
-
-```shell
-ssh incus@10.150.19.50
-```
+Notes:
+
+- `memory` accepts `MiB` or `GiB` only, positive values: `512MiB`, `2GiB`. `MB`/`GB`/`KiB` are
+  rejected.
+- `ip` is validated as a valid IPv4 when non-null. Duplicates across the map are rejected.
+- `bind_mounts.host_path` and `mount_path` must both be absolute paths (start with `/`).
+- `shift` defaults to `true` (recommended to avoid most permission issues)
 
 <!-- HOW IT WORKS -->
 
 ## How It Works
 
-- The root [main.tf](main.tf) calls the instances module once for each entry in
-  `var.incus_instances`.
-- The module `modules/instances/main.tf`:
-  - Creates an `incus_instance` resource with the specified **name, image, CPU, and memory**.
-  - Attaches a root disk device using the selected storage pool.
-  - Attaches an `eth0` network device to the selected network.
-  - Applies cloud-init user-data and network configuration templates.
+The root `main.tf` connects two local Opentofu modules:
 
-- Network configuration:
-  - Uses DHCP when `incus_dhcp_enabled = true`.
-  - Uses static IP configuration when `incus_dhcp_enabled = false`.
-  - Adds an Incus DHCP reservation when using a managed bridge with DHCP and a static IP is
-    provided.
-  - Leaves IP assignment to the external DHCP server when using an unmanaged bridge with DHCP and
-    `ip = null`.
+- **`modules/profiles/`** - Creates reusable Incus profiles for common container configuration,
+  networking, provisioning, and optional nested virtualization for `instance` module to consume.
+- **`modules/instance/`** - Creates Incus containers, attaches the shared profiles, and applies
+  individual container configurations, including CPU/memory limits and optional bind mounts that has
+  been create by `profiles` module.
 
-- **Optionally** attaches additional disk devices for bind mounts:
-  - Maps host directories into the container filesystem.
-  - Useful for sharing media, repositories, or configurations.
+The profiles are created once and shared between containers. Each container receives its own CPU,
+memory, networking, and optional bind mount configuration.
 
-- **Optionally** adds extra configurations from
-  [Incus instance options](https://linuxcontainers.org/incus/docs/main/reference/instance_options/).
-  - Useful when the default configurations used by this module are not enough.
+The `namespace` variable prefixes resource names (e.g. `test-c1`, `test-base-config`) to help
+prevent naming conflicts when using multiple configurations on the same Incus server.
 
-- **Optionally** enables nesting capabilities for Incus containers.
-  - Useful when running Docker or another Incus instance inside a container.
+See the module documentation for implementation details:
 
-- Cloud-init on the container:
-  - Creates the user and adds the SSH key.
-  - Writes a helper script (`/usr/local/bin/setup-lab.sh`) that detects the distribution and
-    installs packages using `apt`, `dnf`, or `pacman`.
-  - Runs the script using `runcmd`.
+- [Instance Module](./modules/instance/README.md)
+- [Profiles Module](./modules/profiles/README.md)
 
-- The module output shows container names and their configured IP addresses.
+<!-- NETWORKING CONFIGURATIONS -->
+
+## Networking Configuration
+
+This project supports DHCP and static IPv4 addresses. See
+[Network Configuration](./docs/network-configuration.md)
+
+<!-- BIND MOUNTS -->
+
+## Bind Mounts
+
+Mount host directories into containers. See the
+[Incus bind mount FAQ](https://linuxcontainers.org/incus/docs/main/faq/#can-i-bind-mount-my-home-directory-in-a-container).
+
+```hcl
+bind_mounts = [
+  {
+    host_path  = "/mnt/media"
+    mount_path = "/media"
+    readonly   = false
+    shift      = true
+  }
+]
+```
+
+- `host_path` must already exist on the host (Opentofu does not create it).
+- Duplicates (`host_path` + `mount_path` pairs) are silently collapsed by the module.
+- Deleting files inside the container **deletes them on the host**. Use `readonly = true` when in
+  doubt.
+- `shift = true` (default) uses idmapped mounts to align UIDs/GIDs. Requires kernel >= 5.12.
+
+<!-- NESTED VIRTUALIZATION -->
+
+## Running Docker Inside an Incus Container
+
+Set `nesting = true` on the instance:
+
+```hcl
+incus_instances = {
+  "docker-host" = { cpu = 4, memory = "4GiB", nesting = true }
+}
+```
+
+What happens:
+
+1. The `<namespace>-nesting` profile is created (once per directory) and attached to the instance,
+   it sets `security.nesting`, `security.syscalls.intercept.mknod`,
+   `security.syscalls.intercept.setxattr`.
+2. An `exec` block runs `templates/nesting.sh` after cloud-init finishes, installing
+   `fuse-overlayfs`.
+
+Then **INSIDE** the container (**NOT** on Incus host), configure Docker to use `fuse-overlayfs`
+after we install Docker inside the container:
+
+```shell
+sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+{ "storage-driver": "fuse-overlayfs" }
+EOF
+sudo systemctl restart docker
+```
+
+This can help avoid the `invalid argument` error with the default overlayfs storage driver on an
+already nested filesystem. This setup only tested with Incus `dir` filesystem and has not yet been
+tested with `btrfs` or `zfs` Incus filesystem.
+
+The `btrfs` and `zfs` Incus filesystem still need to be tested if it need for we to add the
+`/etc/docker/daemon.json` file when running Docker inside a nested Incus container.
+
+<!-- EXAMPLE TFVARS -->
+
+## Example `tfvars` File
+
+Example for our `terraform.tfvars` file.
+
+```hcl
+namespace      = "test"
+ssh_public_key = "ssh-ed25519 AAAA... you@host"
+
+incus_image        = "debian/13/cloud"
+incus_storage_pool = "default"
+
+incus_network      = "incusbr0"
+incus_network_type = "managed"
+incus_gateway      = null
+incus_nameservers  = ["1.1.1.1", "1.0.0.1"]
+
+incus_instances = {
+  "c1" = {
+    cpu    = 2
+    memory = "2GiB"
+  }
+  "c2" = {
+    cpu     = 1
+    memory  = "1GiB"
+    nesting = true
+    bind_mounts = [{
+      host_path  = "/srv/data"
+      mount_path = "/data"
+      shift      = true
+    }]
+  }
+}
+```
+
+<!-- USAGE -->
+
+## Usage
+
+```shell
+cp terraform.tfvars.example terraform.tfvars
+$EDITOR terraform.tfvars
+
+tofu init
+tofu plan
+
+# option 1: Set the key in terraform.tfvars
+tofu apply
+
+# option 2: Use an environment variable
+export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
+tofu apply
+
+# option 3: Pass the key directly
+tofu apply -var="ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)" -auto-approve
+
+# ssh into container
+ssh <username>@<ip-from-output>
+```
+
+Destroy:
+
+```shell
+tofu destroy -auto-approve
+```
+
+**Add / remove a container:** edit the `incus_instances` map in `terraform.tfvars`, run `tofu plan`
+then `tofu apply`. Removing an entry destroys that container but leaves the shared profiles intact.
+
+<!-- OUTPUTS -->
+
+## Outputs
+
+```hcl
+containers = {
+  "c1" = {
+    "ipv4" = "10.161.30.186"
+    "name" = "test-c1"
+  }
+  "c2" = {
+    "ipv4" = "10.161.30.131"
+    "name" = "test-c2"
+  }
+}
+reminder = "SSH: ssh incus@<ip-from-containers-output>"
+```
+
+`ipv4` is populated on first apply, the instance resource uses `wait_for { type = "ipv4" }`, so
+`tofu apply` returns only after the guest has an address.
 
 <!-- TROUBLESHOOT -->
 
 ## Troubleshooting
 
-### Container Created but Cannot SSH
+<details>
+  <summary>Click to expand</summary>
 
-- Wait approximately 30 seconds. Cloud-init may still be running.
-- Check cloud-init status:
+### Cannot SSH into container
 
-  ```shell
-  incus exec <container> -- cloud-init status
-  ```
+```shell
+# Check cloud-init status
+incus exec <container> -- cloud-init status --long
 
-- Check whether the SSH service is running:
+# Check whether the SSH service is running
+incus exec <container> -- systemctl status ssh   # or sshd
 
-  ```shell
-  incus exec <container> -- systemctl status ssh
-  ```
+# Check the setup logs
+incus exec <container> -- cat /var/log/tofu-provision.log
+```
 
-  Or:
+If `cloud-init status` says `error`, inspect `/var/log/cloud-init.log` and
+`/var/log/cloud-init-output.log` inside the container.
 
-  ```shell
-  incus exec <container> -- systemctl status sshd
-  ```
+### Container has no IP
 
-- Check the setup logs:
+```shell
+incus list
+incus config show <container> --expanded | grep -A3 eth0
+```
 
-  ```shell
-  incus exec <container> -- cat /var/log/lab-setup.log
-  ```
+- **Managed bridge:** check `incus network show incusbr0` for the DHCP range.
+- **Bridged + DHCP:** check the external DHCP server/router.
+- **Bridged + static:** verify `incus_gateway` is set, and `ip`/`gateway` share a subnet
+  (`tofu plan` rejects mismatches).
+- **Managed + static:** verify `ip` is outside the managed bridge's dynamic range, or that Incus
+  accepted the reservation (`incus config show <container>` shows `ipv4.address`).
 
-- Check the container's IP address:
+### Bind mount permission denied
 
-  ```shell
-  incus list
-  ```
+- Confirm `shift = true` on the mount.
+- Check kernel: `uname -r` (idmapped mounts need >= 5.12).
+- Verify the host directory permissions (`ls -ld <host_path>`).
 
-### Container Does Not Get an IP Address
+### `tofu apply` fails with `Storage pool not found`
 
-- Check that the container is connected to the correct network:
+The pool referenced by `incus_storage_pool` does not exist. Run `incus storage list` on the host and
+either create the pool or change the variable to an existing one.
 
-  ```shell
-  incus config show <container> --expanded
-  ```
+### `tofu apply` hangs at `wait_for cloud-init`
 
-- If using an Incus-managed bridge, check the network configuration:
+Cloud-init in the container is stuck. Open a second terminal and inspect:
 
-  ```shell
-  incus network show incusbr0
-  ```
+```shell
+incus exec <container> -- cloud-init status --long
+incus exec <container> -- tail -50 /var/log/cloud-init-output.log
+```
 
-- If using an unmanaged Linux bridge such as `br0`, make sure the external DHCP server (usually our
-  router) is working and has available addresses.
-- If using static IP configuration:
-  - Make sure `incus_dhcp_enabled = false`.
-  - Make sure every container has a valid static IP address.
-  - Make sure `incus_gateway` is configured.
-  - Check that the IP address, gateway, and DNS settings are correct.
+If we deploy too many containers at once, the `wait_for { type = "cloud-init" }` block will
+eventually time out.
 
-### Bind Mount Permission Denied
-
-- Verify that `shift = true` is set for the bind mount if needed.
-- Ensure the host kernel is at least **Linux 5.12** for idmapped mounts. Check with:
-
-  ```shell
-  uname -r
-  ```
-
-- Alternatively, adjust host directory permissions (e.g. `chmod 755`).
-- Running a container as privileged (`security.privileged = true`) may be another option, but it is
-  not recommended for production.
+</details>
 
 <!-- TODO -->
 
 ## TODO
 
-- [x] DHCP support
-- [x] Static IP assignment
-- [x] Support Incus-managed and unmanaged bridges
-- [x] Cross-distribution cloud-init script
-- [x] CPU and memory limits
-- [x] Outputs
-- [ ] Use Incus profiles/projects in `modules/instances/main.tf`
-- [x] Bind mounts (host directories)
-- [ ] Managed storage volumes (zfs/btrfs/dir)
-- [ ] Multiple networks
-- [x] Support nested virtualization
+<details>
+  <summary>Click to expand</summary>
+
+- [x] DHCP support.
+- [x] Static IP assignment.
+- [x] Support Incus-managed and unmanaged bridges.
+- [x] Cross-distribution cloud-init script.
+- [x] CPU and memory limits.
+- [x] Outputs.
+- [x] Use Incus profiles and attach it to Incus container.
+- [ ] Use Incus Project. This will replace `namespace` variable.
+- [x] Bind mounts (host directories).
+- [ ] Managed storage volumes (zfs/btrfs/dir).
+- [ ] Multiple networks.
+- [x] Support nested virtualization.
 - [x] Support adding extra configuration options from
-      [Incus instance options](https://linuxcontainers.org/incus/docs/main/reference/instance_options/)
-- [ ] Support adding extra storage pools
+      [Incus instance options](https://linuxcontainers.org/incus/docs/main/reference/instance_options/).
+- [ ] Support adding extra storage pools.
+
+</details>
 
 <!-- LICENSE -->
 

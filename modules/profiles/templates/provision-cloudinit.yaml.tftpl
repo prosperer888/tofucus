@@ -1,0 +1,21 @@
+#cloud-config
+users:
+  - default
+  - name: ${username}
+    shell: /bin/bash
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    ssh_authorized_keys:
+      - ${ssh_key}
+    lock_passwd: true
+
+timezone: ${timezone}
+
+write_files:
+  - path: /usr/local/bin/provision.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      ${indent(6, provision_script)}
+
+runcmd:
+  - [ "/usr/local/bin/provision.sh" ]
