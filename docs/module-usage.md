@@ -214,13 +214,14 @@ module "instance" {
   incus_nameservers  = var.incus_nameservers
 
   profiles = {
-    base         = module.profiles.base_name
-    network      = module.profiles.network_name
-    provisioning = module.profiles.provisioning_name
-    nesting      = module.profiles.nesting_name   # null when enable_nesting = false
+    base      = module.profiles.base
+    network   = module.profiles.network
+    provision = module.profiles.provision
+    nesting   = module.profiles.nesting   # null when enable_nesting = false
   }
 }
 
+# Recommended to add provider and output block below in their own '.tf' file
 provider "incus" {
   generate_client_certificates = true
   accept_remote_certificate    = true
