@@ -76,6 +76,7 @@ incus_remote_token   = ""
 # ============================================================
 # Each key becomes one container named <namespace>-<key>.
 #
+<<<<<<< HEAD
 # Required per entry:
 #   cpu    - positive number of cores
 #   memory - string with unit, "512MiB" or "2GiB" only
@@ -128,3 +129,8 @@ incus_instances = {
     }
   }
 }
+=======
+# Required when connecting to a remote server that requires
+# certificate trust. Keep this value secret.
+incus_remote_token = ""
+>>>>>>> origin/main
