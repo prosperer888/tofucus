@@ -25,7 +25,9 @@ remote HTTPS endpoint instead.
 > [!NOTE]
 >
 > For a remote incus server, there is no need to install incus on the control machine. The opentofu
-> provider communicates directly with the remote incus API.
+> provider communicates directly with the remote incus API. Or we can install `incus-client`, it
+> will provides the Incus CLI without the full Incus container/VM daemon. It is useful for managing
+> containers and VMs on a remote Incus server.
 
 ## 1. Enable The Incus API
 
@@ -126,6 +128,146 @@ provider "incus" {
   }
 }
 ```
+
+After we edit our `provider.tf` file, we can test it with `tofu` command below:
+
+```bash
+tofu init
+tofu plan
+
+# Make sure we already set our terraform.tfvars file correctly before run tofu apply
+tofu apply
+```
+
+## 4. Register the remote
+
+If we has `incus-client` installed, we can run command below so that we can managed remote Incus
+from local machine (machine that run OpenTofu).
+
+```bash
+incus remote add homelab https://192.168.1.100:8443
+```
+
+Command above will make that we can run incus commands from local machine to control remote Incus
+server. For example when we run `incus list homelab:` it will show instances that we deploy with
+this OpenTofu module on Incus remote server. If we don't want to install `incus-client`, we can just
+SSH into our remote Incus server and managed it from there.
+
+---
+
+## Alternative: Configure Remote Using Incus CLI
+
+Instead of defining the remote connection directly inside `provider.tf` like above, we can configure
+it using the Incus CLI.
+
+This method is useful when OpenTofu runs on a machine that already has the Incus CLI installed.
+Alternatively, we can install the incus-client package without installing the full Incus server.
+
+For Debian-based distributions, check whether the package is available:
+
+```bash
+sudo apt search incus-client
+```
+
+If available, install it:
+
+```bash
+sudo apt install incus-client
+```
+
+For other distributions, check the [Zabbly Incus repository](https://github.com/zabbly/incus).
+
+> [!NOTE]
+>
+> `incus-client` provides the Incus CLI without the full Incus container/VM daemon. It is useful for
+> managing containers and VMs on a remote Incus server.
+
+### 1. Register the remote
+
+Run this command on the machine where OpenTofu will run:
+
+```bash
+incus remote add homelab https://192.168.1.100:8443
+```
+
+Replace the IP address and port with our Incus server address.
+
+The command will ask we to:
+
+1.1. Verify the Incus server certificate fingerprint.
+
+```txt
+Certificate fingerprint: ...
+ok (y/n/[fingerprint])?
+```
+
+If we don't want just randomly accept the fingerprint, we can verify the fingerprint on the Incus
+server with command below:
+
+```bash
+incus info
+```
+
+And find `certificate_fingerprint: ...` and compare it with the fingerprint displayed by
+`incus remote add` command above just now. If both fingerprints match, enter `y` to accept the
+certificate.
+
+1.2. Provide the trust token generated on the Incus server.
+
+On Incus server (**NOT** on machine that has OpenTofu installed), run command below to generate
+trust token
+
+```bash
+incus config trust add homelab
+```
+
+Copy the generated token and paste it into the prompt on the machine running OpenTofu. After
+successful registration, Incus will display:
+
+```txt
+Client certificate now trusted by server: homelab
+```
+
+Incus will save the remote configuration and client certificate inside:
+
+```text
+~/.config/incus/
+```
+
+### 2. Verify the remote connection
+
+```bash
+incus list homelab:
+```
+
+If the connection is successful, this command will display the instances on the remote Incus server.
+
+### 3. Configure provider.tf
+
+Instead of defining the remote connection using the `remote {}` block, use `default_remote` to
+reference the remote configured through the Incus CLI.
+
+```hcl
+provider "incus" {
+  default_remote = var.incus_remote_name
+}
+```
+
+> [!NOTE]
+>
+> If we leave it as it's, OpenTofu will not complaint or error out. So just leave it.
+
+### 4. Configure terraform.tfvars
+
+```hcl
+incus_remote_name = "homelab"
+```
+
+OpenTofu will reuse the remote configuration and client certificate created by the Incus CLI.
+
+**Important:** The machine running OpenTofu must have access to the Incus CLI configuration and its
+client certificate. If we run OpenTofu as another user or inside a CI runner, that environment needs
+its own Incus client configuration.
 
 > [!NOTE]
 >
