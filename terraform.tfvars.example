@@ -99,6 +99,11 @@ incus_instances = {
   # Managed bridge + static IP (DHCP reservation).
   # Pick an address OUTSIDE the bridge's dynamic range:
   #   incus network show incusbr0 | grep ipv4.dhcp
+  #
+  # Changing "ip" or add an "ip" on an existing instance
+  # updates the DHCP reservation only, it does NOT force
+  # the instance to rerequest. Restart the container to apply:
+  #   incus restart <instance>
   "c2" = {
     ip     = "10.161.30.50"
     subnet = 24

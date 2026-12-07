@@ -1,5 +1,14 @@
 # Network Configuration
 
+> [!NOTE]
+>
+> Changing `ip` or add an `ip` on an existing instance updates the DHCP reservation only, it does
+> **NOT** force the instance to rerequest. Restart the container to apply:
+>
+> ```shell
+> incus restart <instance>
+> ```
+
 Network configurations support by this Opentofu project.
 
 The behaviour depends on `incus_network_type` and whether each instance has a static `ip`.
