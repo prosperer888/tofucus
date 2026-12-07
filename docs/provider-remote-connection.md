@@ -2,6 +2,11 @@
 
 [Terraform Provider For Incus](https://search.opentofu.org/provider/lxc/incus/latest#description)
 
+> [!IMPORTANT]
+>
+> In this guide, `homelab` and `192.168.1.100` is just an **EXAMPLE**. `homelab` can be anything we
+> want, but the IP address need to be replace with what our Incus server IP address is.
+
 By default, opentofu connects to the local incus daemon through the Unix socket:
 
 ```hcl
@@ -25,9 +30,9 @@ remote HTTPS endpoint instead.
 > [!NOTE]
 >
 > For a remote incus server, there is no need to install incus on the control machine. The opentofu
-> provider communicates directly with the remote incus API. Or we can install `incus-client`, it
-> will provides the Incus CLI without the full Incus container/VM daemon. It is useful for managing
-> containers and VMs on a remote Incus server.
+> provider communicates directly with the remote incus API. Alternatively we can install
+> `incus-client`, it will provides the Incus CLI without the full Incus container/VM daemon. It is
+> useful for managing containers and VMs on a remote Incus server.
 
 ## 1. Enable The Incus API
 
@@ -165,8 +170,14 @@ Alternatively, we can install the incus-client package without installing the fu
 
 For Debian-based distributions, check whether the package is available:
 
+> [!NOTE]
+>
+> Since **Debian 13** and **Ubuntu 24.04**, Incus is packaged in the official repositories. The
+> version is **pinned** by the distribution, often an older LTS. Use
+> [Zabbly Incus repository](https://github.com/zabbly/incus) if want latest version.
+
 ```bash
-sudo apt search incus-client
+sudo apt update && sudo apt search incus-client
 ```
 
 If available, install it:
