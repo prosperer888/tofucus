@@ -36,6 +36,7 @@ Built on the [`lxc/incus`](https://search.opentofu.org/provider/lxc/incus/latest
 - [Example `tfvars` File](#example-tfvars-file)
 - [Usage](#usage)
 - [Outputs](#outputs)
+- [Remote Connection](#remote-connection)
 - [Troubleshooting](#troubleshooting)
   - [Cannot SSH into container](#cannot-ssh-into-container)
   - [Container has no IP](#container-has-no-ip)
@@ -387,6 +388,14 @@ reminder = "SSH: ssh incus@<ip-from-containers-output>"
 
 `ipv4` is populated on first apply, the instance resource uses `wait_for { type = "ipv4" }`, so
 `tofu apply` returns only after the guest has an address.
+
+<!-- REMOTE CONNECTION -->
+
+## Remote Connection
+
+Deploy Incus container on remote Incus server
+
+[OpenTofu remote connection guide](/docs/provider-remote-connection.md)
 
 <!-- TROUBLESHOOT -->
 
