@@ -12,12 +12,14 @@ Built on the [`lxc/incus`](https://search.opentofu.org/provider/lxc/incus/latest
 > - Containers only - no Incus virtual machines.
 > - A storage pool and network bridge must already exist on the host.
 
-<!-- TOC-->
+<!-- TOC -->
 
 ## Table of Contents
 
+<!--
 <details>
   <summary>Click to expand</summary>
+-->
 
 <!-- toc -->
 
@@ -36,6 +38,9 @@ Built on the [`lxc/incus`](https://search.opentofu.org/provider/lxc/incus/latest
 - [Example `tfvars` File](#example-tfvars-file)
 - [Usage](#usage)
 - [Outputs](#outputs)
+- [Managing Existing Instances](#managing-existing-instances)
+  - [Find the OpenTofu Project](#find-the-opentofu-project)
+  - [Destroy Existing Instances](#destroy-existing-instances)
 - [Remote Connection](#remote-connection)
 - [Troubleshooting](#troubleshooting)
   - [Cannot SSH into container](#cannot-ssh-into-container)
@@ -48,7 +53,7 @@ Built on the [`lxc/incus`](https://search.opentofu.org/provider/lxc/incus/latest
 
 <!-- tocstop -->
 
-</details>
+<!-- </details> -->
 
 <!-- SUPPORTED PLATFORMS -->
 
@@ -388,6 +393,68 @@ reminder = "SSH: ssh incus@<ip-from-containers-output>"
 
 `ipv4` is populated on first apply, the instance resource uses `wait_for { type = "ipv4" }`, so
 `tofu apply` returns only after the guest has an address.
+
+<!-- MANAGING EXISTING INSTANCE -->
+
+## Managing Existing Instances
+
+Before running `tofu destroy`, make sure we are inside the correct OpenTofu project directory.
+Running it from the wrong directory may result in an error or affect a different set of resources.
+
+### Find the OpenTofu Project
+
+If we forget in which directory we previously used to run `tofu apply`, we can check the metadata
+stored on our Incus instance.
+
+<!-- markdownlint-disable MD036 -->
+
+**Option 1. Check Incus metadata (recommended)**
+
+> [!NOTE]
+>
+> If we has `grep` alias to `ripgrep` (rg), just remove the '-E' so it became `| grep 'user\.`
+
+```bash
+incus config show <instance-name> --expanded \
+  | grep -E 'user\.(managed_by|tofu_project_name|tofu_project_path)'
+```
+
+The `user.tofu_project_path` value shows the original project directory.
+
+**Option 2. Find local OpenTofu state files**
+
+```bash
+find / -name "terraform.tfstate" 2>/dev/null
+```
+
+**Option 3. Find OpenTofu working directories**
+
+```bash
+find / -type d -name ".terraform" 2>/dev/null
+```
+
+Note that `.terraform` directories do not necessarily contain the actual state file. If the project
+uses a remote backend, its state is stored remotely.
+
+### Destroy Existing Instances
+
+Once you have located the correct project directory:
+
+```bash
+cd /path/to/opentofu/project
+
+# Review resources before destroying
+tofu plan -destroy
+
+# Destroy managed resources
+tofu destroy
+```
+
+**Important:** Always review the destroy plan before confirming. Do not manually delete the state
+file or `.terraform` directory to remove instances. OpenTofu uses its state to track the resources
+it manages.
+
+<!-- markdownlint-enable MD036 -->
 
 <!-- REMOTE CONNECTION -->
 
