@@ -4,5 +4,6 @@ output "containers" {
 }
 
 output "reminder" {
-  value = "SSH: ssh ${var.username}@<ip-from-containers-output>"
+  description = "SSH connection command with X11 forwarding for clipboard support."
+  value       = "SSH: ssh -X ${var.username}@<ip-from-containers-output>"
 }
