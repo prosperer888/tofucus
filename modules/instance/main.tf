@@ -104,13 +104,13 @@ resource "incus_instance" "container" {
     }
   }
 
-  // only trigger for instance that enable 'nesting' in variable
-  exec = each.value.nesting ? {
+  // Install fuse-overlayfs when enabled for the instance.
+  exec = each.value.fuse_overlayfs ? {
     "20-install-fuse-overlayfs" = {
       command = [
         "bash",
         "-c",
-        templatefile("${path.module}/templates/nesting.sh", {})
+        templatefile("${path.module}/templates/install-fuse-overlayfs.sh", {})
       ]
       timeout = "5m"
       trigger = "once"

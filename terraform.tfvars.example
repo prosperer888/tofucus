@@ -84,7 +84,8 @@ incus_remote_token   = ""
 #   ip      - static IPv4 (omit or null for DHCP)
 #   subnet  - CIDR prefix for ip (1-32, default 24; only used with static ip)
 #   nesting - enable nested virtualization (default: false).
-#             Attaches the nesting profile and installs fuse-overlayfs.
+#   fuse_overlayfs - install fuse-overlayfs (default: false).
+#                    Useful for Docker or other nested container workloads.
 #   bind_mounts  - list of host -> container directory mounts
 #   extra_config - Incus instance config (merged LAST; wins on collision)
 
@@ -111,13 +112,13 @@ incus_instances = {
     memory = "1GiB"
   }
 
-  # Nesting + bind mount + extra_config.
-  # "nesting = true" installs fuse-overlayfs.
+  # Nesting + fuse-overlayfs + bind mount + extra_config.
   # Bind mount host_path must already exist.
   "docker-host" = {
-    cpu     = 4
-    memory  = "4GiB"
-    nesting = true
+    cpu            = 4
+    memory         = "4GiB"
+    nesting        = true
+    fuse_overlayfs = true
 
     bind_mounts = [{
       host_path  = "/srv/data"

@@ -5,11 +5,12 @@ variable "namespace" {
 
 variable "incus_instances" {
   type = map(object({
-    ip      = optional(string, null)
-    subnet  = optional(number, 24) # e.g. 16 or 24. variables is construct in template file and will become ip/subnet
-    cpu     = number
-    memory  = string
-    nesting = optional(bool, false)
+    ip             = optional(string, null)
+    subnet         = optional(number, 24) # e.g. 16 or 24. variables is construct in template file and will become ip/subnet
+    cpu            = number
+    memory         = string
+    nesting        = optional(bool, false) # Attach the Incus nesting profile.
+    fuse_overlayfs = optional(bool, false) # Install fuse-overlayfs inside the container
     bind_mounts = optional(list(object({
       host_path  = string
       mount_path = string
