@@ -27,7 +27,10 @@ limits, DHCP or static IPv4 networking, shared profiles, and optional host bind 
 - [Container Configuration](#container-configuration)
 - [Networking Configuration](#networking-configuration)
 - [Bind Mounts](#bind-mounts)
-- [Running Docker Inside an Incus Container](#running-docker-inside-an-incus-container)
+- [Nested Container Workloads](#nested-container-workloads)
+  - [Enable nesting](#enable-nesting)
+  - [Install fuse-overlayfs](#install-fuse-overlayfs)
+  - [Use both options](#use-both-options)
 - [Outputs](#outputs)
 - [License](#license)
 
@@ -66,9 +69,11 @@ module "instance" {
       memory = "2GiB"
     }
     "docker-host" = {
-      cpu     = 4
-      memory  = "4GiB"
-      nesting = true
+      cpu            = 4
+      memory         = "4GiB"
+      nesting        = true
+      fuse_overlayfs = true
+
       bind_mounts = [
         {
           host_path  = "/srv/data"
@@ -141,7 +146,8 @@ incus_instances = {
     # Optional
     ip      = optional(string, null)   # null = DHCP; string = static IP
     subnet  = optional(number, 24)     # /16, /24, etc. Only used with static IP
-    nesting = optional(bool, false)
+    nesting = optional(bool, false)    # Attach nesting profile
+    fuse_overlayfs = optional(bool, false)   # Install fuse-overlayfs package
 
     bind_mounts = optional(list(object({
       host_path  = string
@@ -160,6 +166,8 @@ Notes:
 - `memory` accepts `MiB` or `GiB` only, positive values: `512MiB`, `2GiB`. `MB`/`GB`/`KiB` are
   rejected.
 - `ip` is validated as a valid IPv4 when non-null. Duplicates across the map are rejected.
+- `nesting` and `fuse_overlayfs` are independent options. Enabling one does not automatically enable
+  the other.
 - `bind_mounts.host_path` and `mount_path` must both be absolute paths (start with `/`).
 - `shift` defaults to `true` (recommended to avoid most permission issues)
 
@@ -194,42 +202,81 @@ bind_mounts = [
   doubt.
 - `shift = true` (default) uses idmapped mounts to align UIDs/GIDs. Requires kernel >= 5.12.
 
-<!-- RUNNING DOCKER INSIDE AN INCUS CONTAINER -->
+<!-- NESTED CONTAINER WORKLOADS -->
 
-## Running Docker Inside an Incus Container
+## Nested Container Workloads
 
-Set `nesting = true` on the instance:
+The `instance` module provides two independent options for configuring nested workloads.
+
+### Enable nesting
+
+Set `nesting = true` to attach the `<namespace>-nesting` profile to the container:
 
 ```hcl
 incus_instances = {
-  "docker-host" = { cpu = 4, memory = "4GiB", nesting = true }
+  "docker-host" = {
+    cpu     = 4
+    memory  = "4GiB"
+    nesting = true
+  }
 }
 ```
 
-What happens:
+The nesting profile enables:
 
-1. The `<namespace>-nesting` profile is created (once per directory) and attached to the instance,
-   it sets `security.nesting`, `security.syscalls.intercept.mknod`,
-   `security.syscalls.intercept.setxattr`.
-2. An `exec` block runs `templates/nesting.sh` after cloud-init finishes, installing
-   `fuse-overlayfs`.
+- `security.nesting`
+- `security.syscalls.intercept.mknod`
+- `security.syscalls.intercept.setxattr`
 
-Then **INSIDE** the container (**NOT** on Incus host), configure Docker to use `fuse-overlayfs`
-after we install Docker inside the container:
+### Install fuse-overlayfs
+
+Set `fuse_overlayfs = true` to install the `fuse-overlayfs` package inside the container:
+
+```hcl
+incus_instances = {
+  "docker-host" = {
+    cpu            = 4
+    memory         = "4GiB"
+    fuse_overlayfs = true
+  }
+}
+```
+
+This option installs the package after cloud-init finishes. It does not configure Docker or change
+its storage driver automatically.
+
+### Use both options
+
+For Docker or other nested container workloads, you can enable both options:
+
+```hcl
+incus_instances = {
+  "docker-host" = {
+    cpu            = 4
+    memory         = "4GiB"
+    nesting        = true
+    fuse_overlayfs = true
+  }
+}
+```
+
+If Docker requires `fuse-overlayfs`, configure its storage driver **INSIDE** the container after
+installing Docker:
 
 ```shell
 sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
 { "storage-driver": "fuse-overlayfs" }
 EOF
+
 sudo systemctl restart docker
 ```
 
-This can help avoid the `invalid argument` error with the default overlayfs storage driver on an
-already nested filesystem. This setup only tested with Incus `dir` filesystem and has not yet been
-tested with `btrfs` or `zfs` Incus filesystem.
+**Note:** `fuse-overlayfs` may help avoid `invalid argument` errors when using Docker's default
+overlay storage driver inside nested environments. Whether it is necessary depends on the host
+kernel, filesystem, and container configuration.
 
-The `btrfs` and `zfs` Incus filesystem still need to be tested if it need for we to add the
-`/etc/docker/daemon.json` file when running Docker inside a nested Incus container.
+This setup has been tested with Incus using the `dir` storage driver. Testing with `btrfs` and `zfs`
+is still pending.
 
 <!-- OUTPUTS -->
 

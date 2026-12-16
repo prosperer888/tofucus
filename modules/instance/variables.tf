@@ -9,11 +9,12 @@ variable "namespace" {
 
 variable "incus_instances" {
   type = map(object({
-    ip      = optional(string, null)
-    subnet  = optional(number, 24) # e.g. 16 or 24. variables is construct in template file and will become ip/subnet
-    cpu     = number
-    memory  = string
-    nesting = optional(bool, false)
+    ip             = optional(string, null)
+    subnet         = optional(number, 24) # e.g. 16 or 24. variables is construct in template file and will become ip/subnet
+    cpu            = number
+    memory         = string
+    nesting        = optional(bool, false)
+    fuse_overlayfs = optional(bool, false)
     bind_mounts = optional(list(object({
       host_path  = string
       mount_path = string
